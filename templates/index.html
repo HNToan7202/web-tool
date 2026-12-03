@@ -122,12 +122,18 @@ async function downloadFile(file, outName, btn) {
   const prev = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Đang tạo file .xlsx...';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 45000);
   try {
     const fd = new FormData();
     fd.append('pdf', file);
-    const resp = await fetch('{{ url_for("api_export") }}', { method: 'POST', body: fd });
+    const resp = await fetch('{{ url_for("api_export") }}', {
+      method: 'POST',
+      body: fd,
+      signal: ctrl.signal,
+    });
     if (!resp.ok) {
-      let msg = 'Không thể xuất file.';
+      let msg = `Không thể xuất file (HTTP ${resp.status}).`;
       try { const err = await resp.json(); msg = err.msg || msg; } catch {}
       alert(msg);
       return;
@@ -142,8 +148,11 @@ async function downloadFile(file, outName, btn) {
     a.remove();
     URL.revokeObjectURL(url);
   } catch (e) {
-    alert('Lỗi kết nối khi tải file: ' + e.message);
+    alert(e.name === 'AbortError'
+      ? 'Quá thời gian xử lý (timeout). Vui lòng thử lại.'
+      : 'Lỗi kết nối khi tải file: ' + e.message);
   } finally {
+    clearTimeout(timer);
     btn.disabled = false;
     btn.textContent = prev;
   }
