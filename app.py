@@ -7,6 +7,8 @@ Chạy prod:  gunicorn -w 2 -b 127.0.0.1:8000 app:app
 """
 import io
 import os
+import shutil
+import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -17,7 +19,9 @@ from werkzeug.utils import secure_filename
 import volvo_parser as vp
 import invoice_filler as filler
 
-BASE = Path(__file__).resolve().parent
+IS_FROZEN = getattr(sys, "frozen", False)
+BUNDLE_DIR = Path(sys._MEIPASS) if IS_FROZEN else Path(__file__).resolve().parent
+BASE = Path(sys.executable).resolve().parent if IS_FROZEN else BUNDLE_DIR
 DATA = BASE / "data"
 TEMPLATE_DIR = DATA / "template"
 DEFAULT_TEMPLATE = TEMPLATE_DIR / "template.xlsx"
@@ -29,8 +33,11 @@ if IS_VERCEL:
 else:
     for d in (TEMPLATE_DIR, OUT_DIR):
         d.mkdir(parents=True, exist_ok=True)
+    bundled_tpl = BUNDLE_DIR / "data" / "template" / "template.xlsx"
+    if not DEFAULT_TEMPLATE.exists() and bundled_tpl.exists():
+        shutil.copy2(bundled_tpl, DEFAULT_TEMPLATE)
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=str(BUNDLE_DIR / "templates"))
 app.secret_key = os.environ.get("SECRET_KEY", "doi-secret-key-nay")
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25MB/request
 
