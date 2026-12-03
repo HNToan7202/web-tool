@@ -169,8 +169,15 @@ def _extract_styles_and_orig(sheet_data):
     return data_style, (s_sum, s_frt, s_tot)
 
 
+def _parse_preserving_ns(xml_bytes):
+    head = xml_bytes[:4096].decode("utf-8", errors="ignore")
+    for prefix, uri in re.findall(r'xmlns(?::([A-Za-z0-9_.-]+))?=["\']([^"\']+)["\']', head):
+        ET.register_namespace(prefix or "", uri)
+    return ET.fromstring(xml_bytes)
+
+
 def _patch_invoice_sheet(xml_bytes, lines, meta):
-    root = ET.fromstring(xml_bytes)
+    root = _parse_preserving_ns(xml_bytes)
     sheet_data = root.find(_qn("sheetData"))
     if sheet_data is None:
         raise ValueError(f"Sheet '{SHEET}' thiếu sheetData.")
@@ -239,7 +246,7 @@ def _patch_invoice_sheet(xml_bytes, lines, meta):
 
 
 def _patch_freight_ref_cell(xml_bytes, col, row_idx, freight_row):
-    root = ET.fromstring(xml_bytes)
+    root = _parse_preserving_ns(xml_bytes)
     sheet_data = root.find(_qn("sheetData"))
     if sheet_data is None:
         return xml_bytes
@@ -271,7 +278,9 @@ def fill(parsed, template_path, out_path):
 
         with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
             for item in zin.infolist():
-                if item.filename == inv_path:
+                if item.filename == "xl/calcChain.xml":
+                    continue
+                elif item.filename == inv_path:
                     zout.writestr(item, inv_xml)
                 elif dhk_path and item.filename == dhk_path:
                     zout.writestr(item, dhk_xml)
