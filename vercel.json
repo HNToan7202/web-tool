@@ -5,7 +5,7 @@
       "src": "app.py",
       "use": "@vercel/python",
       "config": {
-        "includeFiles": ["templates/**", "data/template/**"]
+        "includeFiles": ["templates/**", "data/template/template.xlsx"]
       }
     }
   ],

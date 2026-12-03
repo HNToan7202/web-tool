@@ -17,16 +17,17 @@ ET.register_namespace("", NS_MAIN)
 ET.register_namespace("r", NS_REL)
 
 SHEET = "INVOICE VOLVO"
+DHK_SHEET = "DHK"
 MR_LEE_SHEET = "Mr LEE"
-START = 4
-CAP_END = 93                 # dòng dữ liệu tối đa (90 item)
-COLS = list("ABCDEFGHIJKLMNO")
+START = 3
+CAP_END = 78                 # theo vùng VLOOKUP $A$3:$E$78 ở sheet DHK
+COLS = list("ABCDEFGHIJKLMN")
 
-A_F = 'IF(B{r}="","",COUNT($B$4:B{r}))'
+A_F = 'IF(B{r}="","",COUNT($B$3:B{r}))'
 E_F = 'IF(B{r}="","",VALUE(MID(D{r},4,10)))'
-L_F = '_xlfn.IFNA(VLOOKUP(E{r},\'GÍA VOLVO\'!$B$6:$E$997903,4,0),"")'
-N_F = 'IF(E{r}="","",VLOOKUP(E{r},\'GÍA VOLVO\'!$B$7:$J$997903,9,0))'
-O_F = 'IF(N{r}="ST","PCS",IF(A{r}="","","SET"))'
+L_F = '_xlfn.IFNA(VLOOKUP(E{r},\'GÍA VOLVO\'!$B$5:$E$997902,4,0),"")'
+M_F = 'IF(E{r}="","",VLOOKUP(E{r},\'GÍA VOLVO\'!$B$6:$J$997902,9,0))'
+N_F = 'IF(M{r}="ST","PCS",IF(A{r}="","","SET"))'
 
 
 def _qn(tag):
@@ -209,12 +210,8 @@ def _patch_invoice_sheet(xml_bytes, lines, meta):
         _set_number(_get_or_create_cell(row, "J", r), it["tx"], data_style.get("J"))
         _set_string(_get_or_create_cell(row, "K", r), it["origin"], data_style.get("K"))
         _set_formula(_get_or_create_cell(row, "L", r), L_F.format(r=r), data_style.get("L"))
+        _set_formula(_get_or_create_cell(row, "M", r), M_F.format(r=r), data_style.get("M"))
         _set_formula(_get_or_create_cell(row, "N", r), N_F.format(r=r), data_style.get("N"))
-        _set_formula(_get_or_create_cell(row, "O", r), O_F.format(r=r), data_style.get("O"))
-        for col in ("M",):
-            c_m = _get_or_create_cell(row, col, r)
-            if data_style.get(col):
-                c_m.attrib["s"] = data_style[col]
 
     # 3 dòng tổng NGAY SAU dữ liệu
     r_sum = _get_or_create_row(sheet_data, end + 1)
@@ -241,14 +238,14 @@ def _patch_invoice_sheet(xml_bytes, lines, meta):
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def _patch_mr_lee_sheet(xml_bytes, freight_row):
+def _patch_freight_ref_cell(xml_bytes, col, row_idx, freight_row):
     root = ET.fromstring(xml_bytes)
     sheet_data = root.find(_qn("sheetData"))
     if sheet_data is None:
         return xml_bytes
-    row102 = _get_or_create_row(sheet_data, 102)
-    c_h102 = _get_or_create_cell(row102, "H", 102)
-    _set_formula(c_h102, f"'{SHEET}'!I{freight_row}", c_h102.attrib.get("s"))
+    row = _get_or_create_row(sheet_data, row_idx)
+    cell = _get_or_create_cell(row, col, row_idx)
+    _set_formula(cell, f"'{SHEET}'!I{freight_row}", cell.attrib.get("s"))
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
@@ -265,15 +262,19 @@ def fill(parsed, template_path, out_path):
         if SHEET not in sheet_paths:
             raise ValueError(f"Template thiếu sheet '{SHEET}'")
         inv_path = sheet_paths[SHEET]
+        dhk_path = sheet_paths.get(DHK_SHEET)
         lee_path = sheet_paths.get(MR_LEE_SHEET)
 
         inv_xml = _patch_invoice_sheet(zin.read(inv_path), lines, meta)
-        lee_xml = _patch_mr_lee_sheet(zin.read(lee_path), end + 2) if lee_path else None
+        dhk_xml = _patch_freight_ref_cell(zin.read(dhk_path), "H", 32, end + 2) if dhk_path else None
+        lee_xml = _patch_freight_ref_cell(zin.read(lee_path), "H", 102, end + 2) if lee_path else None
 
         with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
             for item in zin.infolist():
                 if item.filename == inv_path:
                     zout.writestr(item, inv_xml)
+                elif dhk_path and item.filename == dhk_path:
+                    zout.writestr(item, dhk_xml)
                 elif lee_path and item.filename == lee_path:
                     zout.writestr(item, lee_xml)
                 else:
