@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kết quả · Volvo → Hợp đồng DHK</title>
+<style>
+  :root { --ink:#141414; --mut:#6b6b6b; --line:#e2e2e2; --bg:#fafafa; --ok:#1c7a3f; --err:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:640px; margin:0 auto; padding:48px 20px 80px; }
+  h1 { font-size:22px; font-weight:600; margin:0 0 28px; letter-spacing:-.01em; }
+  a.back { color:var(--mut); text-decoration:none; font-size:14px; }
+  a.back:hover { color:var(--ink); }
+  .row { background:#fff; border:1px solid var(--line); border-radius:8px; padding:18px 20px; margin-bottom:14px; }
+  .top { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+  .ttl { font-weight:600; font-size:15px; }
+  .badge { font-size:12px; font-weight:600; padding:3px 9px; border-radius:99px; border:1px solid; white-space:nowrap; }
+  .badge.ok  { color:var(--ok);  border-color:#bfe3cb; background:#f2fbf5; }
+  .badge.err { color:var(--err); border-color:#f1c4bf; background:#fdf3f2; }
+  .msg { color:var(--mut); font-size:13px; margin:8px 0 0; }
+  .meta { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:14px 0 0;
+          border-top:1px solid var(--line); padding-top:14px; }
+  .meta div span { display:block; color:var(--mut); font-size:11px; text-transform:uppercase; letter-spacing:.03em; }
+  .meta div b { font-weight:600; font-size:14px; font-variant-numeric:tabular-nums; }
+  .dl { display:inline-block; margin-top:14px; background:var(--ink); color:#fff; text-decoration:none;
+        padding:8px 16px; border-radius:6px; font-size:14px; font-weight:500; }
+  .dl:hover { background:#000; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kết quả xử lý</h1>
+
+  {% for r in results %}
+  <div class="row">
+    <div class="top">
+      <span class="ttl">{{ r.invoice_no and ('HĐ ' ~ r.invoice_no) or r.name }}</span>
+      <span class="badge {{ 'ok' if r.ok else 'err' }}">{{ 'OK' if r.ok else 'LỖI' }}</span>
+    </div>
+    <p class="msg">{{ r.name }} — {{ r.msg }}</p>
+    {% if r.ok %}
+      <div class="meta">
+        <div><span>Số dòng</span><b>{{ r.lines }}</b></div>
+        <div><span>Hàng (EUR)</span><b>{{ '%.2f'|format(r.subtotal) if r.subtotal is not none else '—' }}</b></div>
+        <div><span>Cước (EUR)</span><b>{{ '%.2f'|format(r.freight) if r.freight is not none else '—' }}</b></div>
+        <div><span>Tổng (EUR)</span><b>{{ '%.2f'|format(r.total) if r.total is not none else '—' }}</b></div>
+      </div>
+      <a class="dl" href="{{ r.download }}">↓ Tải {{ r.invoice_no and ('HD_' ~ r.invoice_no ~ '.xlsx') or 'file.xlsx' }}</a>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  <p style="margin-top:24px"><a class="back" href="{{ url_for('index') }}">← Xử lý hoá đơn khác</a></p>
+</div>
+</body>
+</html>

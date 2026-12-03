@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volvo Invoice → Hợp đồng DHK</title>
+<style>
+  :root { --ink:#141414; --mut:#6b6b6b; --line:#e2e2e2; --bg:#fafafa; --ok:#1c7a3f; --err:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:640px; margin:0 auto; padding:48px 20px 80px; }
+  h1 { font-size:22px; font-weight:600; letter-spacing:-.01em; margin:0 0 4px; }
+  .sub { color:var(--mut); margin:0 0 36px; font-size:14px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:22px; margin-bottom:18px; }
+  .card h2 { font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.04em;
+             color:var(--mut); margin:0 0 14px; }
+  label.file { display:block; border:1px dashed var(--line); border-radius:6px; padding:18px;
+               text-align:center; color:var(--mut); cursor:pointer; background:#fff; font-size:14px; }
+  label.file:hover { border-color:#bdbdbd; }
+  input[type=file] { display:none; }
+  .name { color:var(--ink); margin-top:8px; font-size:13px; word-break:break-all; }
+  button { font:inherit; font-weight:500; background:var(--ink); color:#fff; border:0;
+           border-radius:6px; padding:10px 18px; cursor:pointer; margin-top:14px; }
+  button:hover { background:#000; }
+  button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  button.ghost:hover { border-color:#bdbdbd; }
+  .flash { border-radius:6px; padding:11px 14px; margin-bottom:18px; font-size:14px; border:1px solid; }
+  .flash.ok  { color:var(--ok);  border-color:#bfe3cb; background:#f2fbf5; }
+  .flash.error { color:var(--err); border-color:#f1c4bf; background:#fdf3f2; }
+  .status { font-size:13px; color:var(--mut); }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+  .dot.on { background:var(--ok); } .dot.off { background:#c9c9c9; }
+  details summary { cursor:pointer; color:var(--mut); font-size:13px; }
+  .hint { color:var(--mut); font-size:12.5px; margin-top:10px; }
+  .row { background:#fff; border:1px solid var(--line); border-radius:8px; padding:18px 20px; margin-bottom:14px; }
+  .top { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+  .ttl { font-weight:600; font-size:15px; }
+  .badge { font-size:12px; font-weight:600; padding:3px 9px; border-radius:99px; border:1px solid; white-space:nowrap; }
+  .badge.ok  { color:var(--ok);  border-color:#bfe3cb; background:#f2fbf5; }
+  .badge.err { color:var(--err); border-color:#f1c4bf; background:#fdf3f2; }
+  .msg { color:var(--mut); font-size:13px; margin:8px 0 0; }
+  .meta { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:14px 0 0;
+          border-top:1px solid var(--line); padding-top:14px; }
+  .meta div span { display:block; color:var(--mut); font-size:11px; text-transform:uppercase; letter-spacing:.03em; }
+  .meta div b { font-weight:600; font-size:14px; font-variant-numeric:tabular-nums; }
+  button.dl { margin-top:14px; padding:8px 16px; font-size:14px; }
+  button:disabled { opacity:.6; cursor:not-allowed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Volvo Invoice → Hợp đồng DHK</h1>
+  <p class="sub">Upload PDF hoá đơn Volvo, hệ thống tự bóc dòng và điền vào sheet <code>INVOICE VOLVO</code>. Đối chiếu SUB&nbsp;TOTAL trước khi xuất file.</p>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in messages %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+  {% endwith %}
+
+  <div class="card">
+    <h2>1 · Hoá đơn PDF</h2>
+    <form id="processForm" method="post" action="{{ url_for('process') }}" enctype="multipart/form-data">
+      <label class="file" id="lbl">
+        <input id="pdfInput" type="file" name="pdfs" accept="application/pdf" multiple
+               onchange="document.getElementById('pdfname').textContent =
+                         Array.from(this.files).map(f=>f.name).join(', ') || ''">
+        Chọn 1 hoặc nhiều file PDF
+        <div class="name" id="pdfname"></div>
+      </label>
+      <button id="submitBtn" type="submit">Bóc &amp; điền hợp đồng →</button>
+      {% if not template_ready %}
+        <p class="hint">⚠ Chưa có template mặc định — mở mục bên dưới để upload trước.</p>
+      {% endif %}
+    </form>
+  </div>
+
+  <div id="results"></div>
+
+  <div class="card">
+    <h2>2 · Template</h2>
+    <p class="status">
+      <span class="dot {{ 'on' if template_ready else 'off' }}"></span>
+      {{ 'Đã có template mặc định.' if template_ready else 'Chưa có template mặc định.' }}
+    </p>
+    {% if is_vercel %}
+      <p class="hint">Đang chạy trên Vercel (read-only): template mặc định lấy từ <code>data/template/template.xlsx</code> trong repo.</p>
+    {% else %}
+      <details style="margin-top:12px">
+        <summary>Cập nhật / thay template (.xlsx)</summary>
+        <form method="post" action="{{ url_for('set_template') }}" enctype="multipart/form-data" style="margin-top:12px">
+          <label class="file">
+            <input type="file" name="template" accept=".xlsx"
+                   onchange="this.parentNode.querySelector('.name').textContent=this.files[0]?.name||''">
+            Chọn file template hợp đồng
+            <div class="name"></div>
+          </label>
+          <button type="submit" class="ghost">Lưu làm mặc định</button>
+        </form>
+        <p class="hint">Template phải có sheet <code>INVOICE VOLVO</code> đúng cấu trúc. Tool chỉ ghi sheet này; các sheet khách tự nhảy công thức theo template.</p>
+      </details>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+const form = document.getElementById('processForm');
+const pdfInput = document.getElementById('pdfInput');
+const submitBtn = document.getElementById('submitBtn');
+const resultsEl = document.getElementById('results');
+
+function fmt(val) {
+  return (val === null || val === undefined) ? '—' : Number(val).toFixed(2);
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+async function downloadFile(file, outName, btn) {
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Đang tạo file .xlsx...';
+  try {
+    const fd = new FormData();
+    fd.append('pdf', file);
+    const resp = await fetch('{{ url_for("api_export") }}', { method: 'POST', body: fd });
+    if (!resp.ok) {
+      let msg = 'Không thể xuất file.';
+      try { const err = await resp.json(); msg = err.msg || msg; } catch {}
+      alert(msg);
+      return;
+    }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = outName || 'output.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert('Lỗi kết nối khi tải file: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+}
+
+form.addEventListener('submit', async (e) => {
+  const files = Array.from(pdfInput.files || []);
+  if (!files.length) return;
+  e.preventDefault();
+
+  resultsEl.innerHTML = '';
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Đang xử lý...';
+
+  try {
+    for (const file of files) {
+      const fd = new FormData();
+      fd.append('pdf', file);
+      let r;
+      try {
+        const resp = await fetch('{{ url_for("api_validate") }}', { method: 'POST', body: fd });
+        r = await resp.json();
+      } catch (err) {
+        r = { name: file.name, ok: false, msg: 'Lỗi kết nối: ' + err.message };
+      }
+
+      const row = document.createElement('div');
+      row.className = 'row';
+      const title = r.invoice_no ? `HĐ ${esc(r.invoice_no)}` : esc(r.name);
+      row.innerHTML = `
+        <div class="top">
+          <span class="ttl">${title}</span>
+          <span class="badge ${r.ok ? 'ok' : 'err'}">${r.ok ? 'OK' : 'LỖI'}</span>
+        </div>
+        <p class="msg">${esc(r.name)} — ${esc(r.msg)}</p>
+      `;
+      if (r.ok) {
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerHTML = `
+          <div><span>Số dòng</span><b>${esc(r.lines)}</b></div>
+          <div><span>Hàng (EUR)</span><b>${fmt(r.subtotal)}</b></div>
+          <div><span>Cước (EUR)</span><b>${fmt(r.freight)}</b></div>
+          <div><span>Tổng (EUR)</span><b>${fmt(r.total)}</b></div>
+        `;
+        row.appendChild(meta);
+
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'dl';
+        dlBtn.textContent = `↓ Tải ${r.out_name || 'file.xlsx'}`;
+        dlBtn.addEventListener('click', () => downloadFile(file, r.out_name, dlBtn));
+        row.appendChild(dlBtn);
+      }
+      resultsEl.appendChild(row);
+    }
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Bóc & điền hợp đồng →';
+  }
+});
+</script>
+</body>
+</html>
