@@ -176,6 +176,18 @@ def _parse_preserving_ns(xml_bytes):
     return ET.fromstring(xml_bytes)
 
 
+def _serialize_preserving_ns(root, orig_bytes):
+    head = orig_bytes[:4096].decode("utf-8", errors="ignore")
+    orig_ns = re.findall(r'xmlns(?::[A-Za-z0-9_.-]+)?=["\'][^"\']+["\']', head)
+    xml_str = ET.tostring(root, encoding="unicode")
+    end_idx = xml_str.find(">")
+    open_tag = xml_str[:end_idx]
+    missing = [d for d in orig_ns if d.split("=")[0] + "=" not in open_tag]
+    if missing:
+        xml_str = open_tag + " " + " ".join(missing) + xml_str[end_idx:]
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + xml_str).encode("utf-8")
+
+
 def _patch_invoice_sheet(xml_bytes, lines, meta):
     root = _parse_preserving_ns(xml_bytes)
     sheet_data = root.find(_qn("sheetData"))
@@ -242,7 +254,7 @@ def _patch_invoice_sheet(xml_bytes, lines, meta):
         c_j1 = _get_or_create_cell(r1, "J", 1)
         _set_number(c_j1, meta["year"], c_j1.attrib.get("s"))
 
-    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return _serialize_preserving_ns(root, xml_bytes)
 
 
 def _patch_freight_ref_cell(xml_bytes, col, row_idx, freight_row):
@@ -253,7 +265,7 @@ def _patch_freight_ref_cell(xml_bytes, col, row_idx, freight_row):
     row = _get_or_create_row(sheet_data, row_idx)
     cell = _get_or_create_cell(row, col, row_idx)
     _set_formula(cell, f"'{SHEET}'!I{freight_row}", cell.attrib.get("s"))
-    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return _serialize_preserving_ns(root, xml_bytes)
 
 
 def fill(parsed, template_path, out_path):
